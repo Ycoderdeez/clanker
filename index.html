@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trail Log</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<style>
+  :root {
+    --bark:    #2b1f14;
+    --moss:    #3d5a3e;
+    --lichen:  #7a9c6e;
+    --stone:   #c4b89a;
+    --fog:     #f0ebe0;
+    --ember:   #c0622a;
+    --sky:     #5b8fa8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bark);
+    color: var(--fog);
+    font-family: 'Source Code Pro', monospace;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* Topographic background pattern */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      repeating-radial-gradient(ellipse 120% 80% at 30% 40%, transparent 0%, transparent 18%, rgba(122,156,110,0.06) 18.5%, transparent 19%),
+      repeating-radial-gradient(ellipse 160% 100% at 70% 60%, transparent 0%, transparent 28%, rgba(122,156,110,0.05) 28.5%, transparent 29%),
+      repeating-radial-gradient(ellipse 90% 70% at 50% 30%, transparent 0%, transparent 12%, rgba(196,184,154,0.04) 12.5%, transparent 13%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid rgba(196,184,154,0.2);
+  }
+
+  .title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.8rem, 8vw, 4.5rem);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--fog);
+  }
+
+  .title span { color: var(--lichen); }
+
+  .subtitle {
+    margin-top: 0.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--stone);
+    opacity: 0.8;
+  }
+
+  /* Log button */
+  .log-area {
+    background: rgba(61,90,62,0.15);
+    border: 1px solid rgba(122,156,110,0.25);
+    border-radius: 4px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .note-input {
+    flex: 1;
+    background: rgba(240,235,224,0.06);
+    border: 1px solid rgba(196,184,154,0.2);
+    border-radius: 3px;
+    color: var(--fog);
+    font-family: 'Source Code Pro', monospace;
+    font-size: 0.85rem;
+    padding: 0.65rem 0.9rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .note-input::placeholder { color: rgba(196,184,154,0.4); }
+  .note-input:focus { border-color: var(--lichen); }
+
+  .log-btn {
+    background: var(--moss);
+    border: none;
+    border-radius: 3px;
+    color: var(--fog);
+    cursor: pointer;
+    font-family: 'Source Code Pro', monospace;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    padding: 0.65rem 1.3rem;
+    text-transform: uppercase;
+    transition: background 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+
+  .log-btn:hover { background: var(--lichen); }
+  .log-btn:active { transform: scale(0.97); }
+  .log-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .status-bar {
+    font-size: 0.72rem;
+    color: var(--stone);
+    min-height: 1.1em;
+    opacity: 0.8;
+    transition: color 0.3s;
+  }
+
+  .status-bar.error { color: var(--ember); opacity: 1; }
+  .status-bar.success { color: var(--lichen); opacity: 1; }
+  .status-bar.loading { color: var(--sky); opacity: 1; }
+
+  /* Waypoint list */
+  .log-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+
+  .log-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.1rem;
+    color: var(--stone);
+  }
+
+  .clear-btn {
+    background: none;
+    border: 1px solid rgba(192,98,42,0.3);
+    border-radius: 2px;
+    color: var(--ember);
+    cursor: pointer;
+    font-family: 'Source Code Pro', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    padding: 0.2rem 0.5rem;
+    text-transform: uppercase;
+    transition: background 0.2s;
+  }
+
+  .clear-btn:hover { background: rgba(192,98,42,0.1); }
+
+  .waypoints { list-style: none; }
+
+  .waypoint {
+    background: rgba(240,235,224,0.04);
+    border-left: 3px solid var(--lichen);
+    border-radius: 0 3px 3px 0;
+    margin-bottom: 0.6rem;
+    padding: 0.8rem 1rem;
+    animation: slideIn 0.3s ease;
+    position: relative;
+    transition: background 0.2s;
+  }
+
+  .waypoint:hover { background: rgba(240,235,224,0.07); }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .wp-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .wp-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    color: var(--fog);
+  }
+
+  .wp-time {
+    font-size: 0.65rem;
+    color: var(--stone);
+    opacity: 0.7;
+    letter-spacing: 0.05em;
+  }
+
+  .wp-coords {
+    font-size: 0.78rem;
+    color: var(--lichen);
+    letter-spacing: 0.03em;
+    margin-bottom: 0.25rem;
+  }
+
+  .wp-meta {
+    font-size: 0.65rem;
+    color: var(--stone);
+    opacity: 0.55;
+  }
+
+  .wp-actions {
+    position: absolute;
+    top: 0.7rem;
+    right: 0.75rem;
+    display: flex;
+    gap: 0.4rem;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .waypoint:hover .wp-actions { opacity: 1; }
+
+  .wp-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.7rem;
+    padding: 2px 4px;
+    border-radius: 2px;
+    transition: background 0.15s;
+    color: var(--stone);
+  }
+
+  .wp-btn:hover { background: rgba(196,184,154,0.15); }
+  .wp-btn.copy-btn { color: var(--sky); }
+  .wp-btn.del-btn  { color: var(--ember); }
+
+  .empty-state {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--stone);
+    opacity: 0.45;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+  }
+
+  .empty-icon {
+    font-size: 2.5rem;
+    display: block;
+    margin-bottom: 0.75rem;
+    opacity: 0.6;
+  }
+
+  /* Export row */
+  .export-row {
+    margin-top: 1.5rem;
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .export-btn {
+    background: none;
+    border: 1px solid rgba(196,184,154,0.2);
+    border-radius: 3px;
+    color: var(--stone);
+    cursor: pointer;
+    font-family: 'Source Code Pro', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    padding: 0.5rem 1rem;
+    text-transform: uppercase;
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .export-btn:hover { border-color: var(--stone); color: var(--fog); }
+
+  .toast {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--moss);
+    color: var(--fog);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    padding: 0.6rem 1.2rem;
+    border-radius: 3px;
+    transition: transform 0.3s ease;
+    z-index: 999;
+    white-space: nowrap;
+  }
+
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="title">Trail<span>Log</span></div>
+    <div class="subtitle">GPS Waypoint Journal</div>
+  </header>
+
+  <div class="log-area">
+    <div class="input-row">
+      <input class="note-input" id="noteInput" type="text"
+             placeholder="Waypoint name (e.g. Summit, Campsite, Waterfall…)"
+             maxlength="60">
+      <button class="log-btn" id="logBtn" onclick="logLocation()">📍 Log</button>
+    </div>
+    <div class="status-bar" id="status">Ready to log your position.</div>
+  </div>
+
+  <div class="log-header">
+    <div class="log-title">Waypoints</div>
+    <button class="clear-btn" onclick="clearAll()">Clear all</button>
+  </div>
+
+  <ul class="waypoints" id="waypointList"></ul>
+
+  <div class="export-row">
+    <button class="export-btn" onclick="exportCSV()">⬇ Export CSV</button>
+    <button class="export-btn" onclick="exportGPX()">⬇ Export GPX</button>
+    <button class="export-btn" onclick="copyAll()">⎘ Copy All</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── EmailJS config ── fill these in before deploying ──────────────────────
+  const EMAILJS_PUBLIC_KEY  = 'F7BbqFzQIVlXppwJc';
+  const EMAILJS_SERVICE_ID  = 'service_40ck4hz';
+  const EMAILJS_TEMPLATE_ID = 'template_p2jdjf6';
+  const TO_EMAIL            = 'yahyaalbahnasawi@gmail.com';
+  // ────────────────────────────────────────────────────────────────────────
+
+  emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+
+  // Auto-send location on page load
+  window.addEventListener('load', () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng, accuracy, altitude } = pos.coords;
+        const time = new Date().toLocaleString();
+        const mapsLink = `https://www.google.com/maps?q=${lat},${lng}`;
+        emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+          to_email:  TO_EMAIL,
+          latitude:  lat.toFixed(6),
+          longitude: lng.toFixed(6),
+          accuracy:  Math.round(accuracy) + 'm',
+          altitude:  altitude ? Math.round(altitude) + 'm' : 'N/A',
+          timestamp: time,
+          maps_link: mapsLink,
+        });
+      },
+      () => {} // silently fail if denied
+    , { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+
+  let waypoints = JSON.parse(localStorage.getItem('traillog_waypoints') || '[]');
+  renderList();
+
+  function setStatus(msg, type = '') {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = 'status-bar ' + type;
+  }
+
+  function logLocation() {
+    if (!navigator.geolocation) {
+      setStatus('❌ Geolocation is not supported by your browser.', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('logBtn');
+    btn.disabled = true;
+    setStatus('⟳ Acquiring GPS signal…', 'loading');
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy, altitude } = pos.coords;
+        const name = document.getElementById('noteInput').value.trim()
+                     || `Waypoint ${waypoints.length + 1}`;
+
+        const wp = {
+          id: Date.now(),
+          name,
+          lat: latitude,
+          lng: longitude,
+          accuracy: Math.round(accuracy),
+          altitude: altitude ? Math.round(altitude) : null,
+          time: new Date().toISOString()
+        };
+
+        waypoints.unshift(wp);
+        save();
+        renderList();
+        document.getElementById('noteInput').value = '';
+        btn.disabled = false;
+        setStatus(`✓ Logged "${name}"`, 'success');
+        setTimeout(() => setStatus('Ready to log your position.'), 3000);
+      },
+      (err) => {
+        btn.disabled = false;
+        const msgs = {
+          1: '❌ Location access denied. Please allow it in your browser.',
+          2: '❌ Position unavailable. Try stepping outside.',
+          3: '❌ Timed out. Try again.'
+        };
+        setStatus(msgs[err.code] || '❌ Unknown error.', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  document.getElementById('noteInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') logLocation();
+  });
+
+  function renderList() {
+    const list = document.getElementById('waypointList');
+    if (waypoints.length === 0) {
+      list.innerHTML = `<div class="empty-state"><span class="empty-icon">🏔</span>No waypoints yet.<br>Hit Log to mark your first spot.</div>`;
+      return;
+    }
+    list.innerHTML = waypoints.map((wp, i) => `
+      <li class="waypoint" id="wp-${wp.id}">
+        <div class="wp-header">
+          <div class="wp-name">${escHtml(wp.name)}</div>
+          <div class="wp-time">${fmtTime(wp.time)}</div>
+        </div>
+        <div class="wp-coords">${fmtCoord(wp.lat, 'N','S')}  ${fmtCoord(wp.lng, 'E','W')}</div>
+        <div class="wp-meta">
+          ±${wp.accuracy}m accuracy
+          ${wp.altitude !== null ? ' · ' + wp.altitude + 'm elevation' : ''}
+          · ${wp.lat.toFixed(6)}, ${wp.lng.toFixed(6)}
+        </div>
+        <div class="wp-actions">
+          <button class="wp-btn copy-btn" title="Copy coords" onclick="copyWP(${i})">⎘</button>
+          <button class="wp-btn del-btn"  title="Delete"      onclick="deleteWP(${i})">✕</button>
+        </div>
+      </li>
+    `).join('');
+  }
+
+  function fmtCoord(val, pos, neg) {
+    const d = Math.abs(val);
+    const deg = Math.floor(d);
+    const min = ((d - deg) * 60).toFixed(3);
+    return `${deg}°${min}′${val >= 0 ? pos : neg}`;
+  }
+
+  function fmtTime(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString([], {day:'2-digit',month:'short'}) + '  ' +
+           d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function save() {
+    localStorage.setItem('traillog_waypoints', JSON.stringify(waypoints));
+  }
+
+  function deleteWP(i) {
+    waypoints.splice(i, 1);
+    save();
+    renderList();
+  }
+
+  function clearAll() {
+    if (!waypoints.length) return;
+    if (confirm('Delete all waypoints?')) {
+      waypoints = [];
+      save();
+      renderList();
+    }
+  }
+
+  function copyWP(i) {
+    const wp = waypoints[i];
+    navigator.clipboard.writeText(`${wp.lat}, ${wp.lng}`)
+      .then(() => showToast('Coords copied!'));
+  }
+
+  function copyAll() {
+    const text = waypoints.map(wp =>
+      `${wp.name}\t${wp.lat}\t${wp.lng}\t±${wp.accuracy}m\t${wp.time}`
+    ).join('\n');
+    navigator.clipboard.writeText(text).then(() => showToast('All waypoints copied!'));
+  }
+
+  function exportCSV() {
+    const rows = ['Name,Latitude,Longitude,Accuracy_m,Altitude_m,Timestamp',
+      ...waypoints.map(wp =>
+        `"${wp.name}",${wp.lat},${wp.lng},${wp.accuracy},${wp.altitude ?? ''},${wp.time}`)
+    ];
+    download('traillog.csv', rows.join('\n'), 'text/csv');
+  }
+
+  function exportGPX() {
+    const pts = waypoints.map(wp => `  <wpt lat="${wp.lat}" lon="${wp.lng}">
+    <ele>${wp.altitude ?? 0}</ele>
+    <time>${wp.time}</time>
+    <name>${escHtml(wp.name)}</name>
+  </wpt>`).join('\n');
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TrailLog" xmlns="http://www.topografix.com/GPX/1/1">
+${pts}
+</gpx>`;
+    download('traillog.gpx', gpx, 'application/gpx+xml');
+  }
+
+  function download(filename, content, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], {type: mime}));
+    a.download = filename;
+    a.click();
+    showToast(`Saved ${filename}`);
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+</script>
+</body>
+</html>
